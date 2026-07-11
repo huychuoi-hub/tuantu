@@ -1,5 +1,5 @@
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
-local Window = Rayfield:CreateWindow({Name = 'the "debug" button they call it', LoadingTitle = 'ready for the chaos?'})
+local Window = Rayfield:CreateWindow({Name = 'the "debug" button they call it', LoadingTitle = 'script make by hellocun.vn v1.0'})
 local Players = game:GetService('Players')
 local RepStorage = game:GetService('ReplicatedStorage')
 local LocalPlayer = Players.LocalPlayer
@@ -290,3 +290,161 @@ task.spawn(function()
 		applyAllDamageToWeapons()
 	end
 end)
+
+-- ====================================================================
+-- KILL AURA TAB (THÊM MỚI)
+-- ====================================================================
+local KillTab = Window:CreateTab('kill aura')
+KillTab:CreateSection('Kill Aura Settings')
+
+local killAuraEnabled = false
+local killRange = 20
+local killTarget = 'Unit' -- Unit, Player, Both
+local attackDelay = 0.5
+local killAuraLoop = nil
+
+KillTab:CreateToggle({
+    Name = 'Enable Kill Aura',
+    CurrentValue = false,
+    Callback = function(Value)
+        killAuraEnabled = Value
+        if killAuraEnabled then
+            if killAuraLoop then
+                task.cancel(killAuraLoop)
+                killAuraLoop = nil
+            end
+            killAuraLoop = task.spawn(KillAuraLoop)
+        else
+            if killAuraLoop then
+                task.cancel(killAuraLoop)
+                killAuraLoop = nil
+            end
+        end
+    end,
+})
+
+KillTab:CreateInput({
+    Name = 'Range',
+    PlaceholderText = '20',
+    Callback = function(text)
+        local v = tonumber(text)
+        if v and v > 0 then killRange = v end
+    end,
+})
+
+KillTab:CreateDropdown({
+    Name = 'Target',
+    Options = { 'Unit', 'Player', 'Both' },
+    CurrentOption = 'Unit',
+    Callback = function(opt)
+        killTarget = opt
+    end,
+})
+
+KillTab:CreateInput({
+    Name = 'Attack Delay (seconds)',
+    PlaceholderText = '0.5',
+    Callback = function(text)
+        local v = tonumber(text)
+        if v and v > 0 then attackDelay = v end
+    end,
+})
+
+KillTab:CreateButton({
+    Name = 'Stop Kill Aura',
+    Callback = function()
+        killAuraEnabled = false
+        if killAuraLoop then
+            task.cancel(killAuraLoop)
+            killAuraLoop = nil
+        end
+    end,
+})
+
+-- ====================================================================
+-- HÀM KILL AURA
+-- ====================================================================
+local function GetTargets()
+    local targets = {}
+    local unitsFolder = workspace:FindFirstChild('Units')
+    
+    if killTarget == 'Unit' or killTarget == 'Both' then
+        if unitsFolder then
+            for _, unit in ipairs(unitsFolder:GetChildren()) do
+                if unit:IsA('Model') and unit.Name ~= LocalPlayer.Name and unit.Name ~= 'Clerk' then
+                    table.insert(targets, unit)
+                end
+            end
+        end
+    end
+    
+    if killTarget == 'Player' or killTarget == 'Both' then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character then
+                table.insert(targets, player.Character)
+            end
+        end
+    end
+    
+    return targets
+end
+
+local function AttackTarget(target)
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local tool = char:FindFirstChildOfClass('Tool')
+    if not tool then return end
+    
+    pcall(function()
+        -- Phương pháp 1: Activate tool
+        tool:Activate()
+        
+        -- Phương pháp 2: Gửi remote attack nếu có
+        local attackRemote = getFolder(RepStorage, 'Assets', 'RemoteEvents', 'AttackEvent')
+        if attackRemote then
+            attackRemote:FireServer(target)
+        end
+        
+        -- Phương pháp 3: Click chuột giả lập
+        local UIS = game:GetService('UserInputService')
+        UIS:SendMouseButtonEvent(Enum.UserInputType.MouseButton1, Enum.UserInputState.Begin, false, Vector2.new(0,0), 1)
+        task.wait(0.05)
+        UIS:SendMouseButtonEvent(Enum.UserInputType.MouseButton1, Enum.UserInputState.End, false, Vector2.new(0,0), 1)
+    end)
+end
+
+local function KillAuraLoop()
+    while killAuraEnabled do
+        local char = LocalPlayer.Character
+        if char then
+            local hrp = char:FindFirstChild('HumanoidRootPart')
+            if hrp then
+                local targets = GetTargets()
+                local attacked = false
+                
+                for _, target in ipairs(targets) do
+                    local targetHrp = target:FindFirstChild('HumanoidRootPart') or target:FindFirstChild('PrimaryPart')
+                    if targetHrp then
+                        local dist = (targetHrp.Position - hrp.Position).Magnitude
+                        if dist <= killRange then
+                            -- Quay mặt về phía target
+                            hrp.CFrame = CFrame.new(hrp.Position, targetHrp.Position)
+                            AttackTarget(target)
+                            attacked = true
+                            task.wait(attackDelay)
+                            break -- Tấn công 1 mục tiêu mỗi vòng lặp
+                        end
+                    end
+                end
+                
+                -- Nếu không có target trong range, đợi ngắn
+                if not attacked then
+                    task.wait(0.1)
+                end
+            end
+        else
+            task.wait(0.5)
+        end
+    end
+end
